@@ -1,0 +1,57 @@
+name: Menu review - V1.1
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'local: bundled December PDF; live: official website'
+        type: choice
+        options: [local, live]
+        default: local
+      month:
+        description: 'Live test month YYYY-MM; blank checks current and next'
+        required: false
+        type: string
+      detail_url:
+        description: 'Optional official announcement URL (requires month)'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: menu-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r scripts/requirements.txt
+      - name: Check menu
+        env:
+          MODE: ${{ inputs.mode }}
+          MONTH: ${{ inputs.month }}
+          DETAIL: ${{ inputs.detail_url }}
+        run: |
+          if [ "$MODE" = local ]; then
+            python scripts/check_menu.py --month 2026-12 --local-pdf 'source/115年12月餐點表.pdf'
+            python -c "import json; from pathlib import Path; a=json.loads(Path('data/2026-12.json').read_text()); b=json.loads(Path('review-output/2026-12/data/2026-12.json').read_text()); assert a == b, 'December mismatch'; print('December equality PASS')"
+          else
+            args=()
+            if [ -n "$MONTH" ]; then args+=(--month "$MONTH"); fi
+            if [ -n "$DETAIL" ]; then args+=(--detail-url "$DETAIL"); fi
+            python scripts/check_menu.py "${args[@]}"
+          fi
+      - name: Upload review package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: menu-review
+          path: review-output/
+          if-no-files-found: ignore
+          retention-days: 14
