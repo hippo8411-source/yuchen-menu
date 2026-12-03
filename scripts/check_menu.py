@@ -1,5 +1,5 @@
 """Discover official menus; create review artifacts only, never modify live data."""
-import argparse, datetime as dt, json, re, shutil, tempfile
+import argparse, datetime as dt, json, re, shutil, tempfile, time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, parse_qs
 from zoneinfo import ZoneInfo
@@ -22,15 +22,28 @@ def official(url):
 def fetch(session,url):
     for _ in range(6):
         official(url)
-        with session.get(url,timeout=(15,45),stream=True,allow_redirects=False) as r:
-            if r.is_redirect:
-                url=urljoin(url,r.headers['Location']); continue
-            r.raise_for_status(); chunks=[]; size=0
-            for chunk in r.iter_content(65536):
-                size+=len(chunk)
-                if size>LIMIT: raise ValueError('下載超過大小限制')
-                chunks.append(chunk)
-            return b''.join(chunks),url
+        is_attachment=urlsplit(url).hostname==DOWNLOAD_HOST
+        attempts=3 if is_attachment else 2
+        for attempt in range(1, attempts+1):
+            try:
+                print(f'連線 {urlsplit(url).hostname}：第 {attempt}/{attempts} 次', flush=True)
+                with session.get(url,timeout=(60 if is_attachment else 15,45),stream=True,allow_redirects=False) as r:
+                    if r.is_redirect:
+                        url=urljoin(url,r.headers['Location']); break
+                    r.raise_for_status(); chunks=[]; size=0
+                    for chunk in r.iter_content(65536):
+                        size+=len(chunk)
+                        if size>LIMIT: raise ValueError('下載超過大小限制')
+                        chunks.append(chunk)
+                    return b''.join(chunks),url
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, requests.exceptions.ChunkedEncodingError) as exc:
+                print(f'網路連線失敗：{type(exc).__name__}', flush=True)
+                if attempt==attempts: raise
+                time.sleep(5*attempt)
+            except requests.exceptions.HTTPError as exc:
+                if exc.response is None or exc.response.status_code not in (429,500,502,503,504) or attempt==attempts: raise
+                print(f'伺服器暫時錯誤：HTTP {exc.response.status_code}', flush=True)
+                time.sleep(5*attempt)
     raise ValueError('轉址次數過多')
 
 def title(month):
@@ -78,7 +91,7 @@ def main():
     if a.month and not re.fullmatch(r'20\d\d-(0[1-9]|1[0-2])',a.month): p.error('年月格式 YYYY-MM')
     months=json.loads((ROOT/'data/index.json').read_text(encoding='utf-8'))
     a.output.mkdir(parents=True,exist_ok=True)
-    session=requests.Session(); session.headers['User-Agent']='WujieMenuReview/1.1 (monthly public menu check)'
+    session=requests.Session(); session.headers['User-Agent']='WujieMenuReview/1.1.2 (monthly public menu check)'
     listing=None
     for month in [a.month] if a.month else months_now():
         if not a.month and month in months:
