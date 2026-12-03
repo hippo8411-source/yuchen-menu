@@ -9,12 +9,13 @@ from convert_menu import convert
 
 ROOT=Path(__file__).resolve().parents[1]
 HOST='ilwct.e-land.gov.tw'
+DOWNLOAD_HOST='www-ws.e-land.gov.tw'
 LIST=f'https://{HOST}/News.aspx?n=13502&sms=13339'
 LIMIT=20*1024*1024
 
 def official(url):
     p=urlsplit(url)
-    if p.scheme!='https' or p.hostname!=HOST or p.username or p.password or p.port not in (None,443):
+    if p.scheme!='https' or (p.hostname not in (HOST, DOWNLOAD_HOST) or (p.hostname == DOWNLOAD_HOST and p.path.lower() != '/download.ashx')) or p.username or p.password or p.port not in (None,443):
         raise ValueError('非允許的官方 HTTPS 網址: '+url)
     return url
 
@@ -53,7 +54,7 @@ def pdf_links(html,base):
     for a in BeautifulSoup(html,'html.parser').find_all('a',href=True):
         u=urljoin(base,a['href']); p=urlsplit(u)
         label=normalize(a.get_text(' ',strip=True)+' '+a.get('title',''))
-        if p.hostname==HOST and ('.pdf' in u.lower() or 'pdf' in label.lower() or 'download.ashx' in p.path.lower()):
+        if p.hostname in (HOST, DOWNLOAD_HOST) and ('.pdf' in u.lower() or 'pdf' in label.lower() or 'download.ashx' in p.path.lower()):
             result.add(official(u))
     return sorted(result)
 
