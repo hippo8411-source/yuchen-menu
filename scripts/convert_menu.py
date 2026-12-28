@@ -15,7 +15,7 @@ def convert(pdf, expected_month):
     if len(tables) != 1: raise ValueError('預期單一表格')
     rows = [[clean(c) for c in r] for r in tables[0]]
     if len(rows)<3 or any(len(r)!=10 for r in rows) or rows[1]!=HEADER: raise ValueError('表格格式不符')
-    m = re.fullmatch(r'五結鄉立幼兒園餐點表(\d{3})年(\d{1,2})月', rows[0][0] or '')
+    m = re.fullmatch(r'五結鄉立幼兒園餐點表(\d{3})年(\d{1,2})月利澤分班', rows[0][0] or '')
     if not m: raise ValueError('官方標題不符')
     roc, month = map(int,m.groups()); year=roc+1911
     key=f'{year:04d}-{month:02d}'
@@ -41,7 +41,7 @@ def convert(pdf, expected_month):
     missing=[str(d) for d in range(1,calendar.monthrange(year,month)[1]+1) if datetime.date(year,month,d).weekday()<5 and d not in seen]
     if missing: errors.append('平日未列資料（需人工確認）：'+ '、'.join(missing))
     if errors: raise ValueError('\n'.join(errors))
-    return {'month':key,'source':f'五結鄉立幼兒園{roc}年{month}月餐點表','days':days}
+    return {'month':key,'source':f'五結鄉立幼兒園利澤分班{roc}年{month}月餐點表','days':days}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('pdf',type=Path); p.add_argument('--month',required=True); p.add_argument('--output',required=True,type=Path); a=p.parse_args()
